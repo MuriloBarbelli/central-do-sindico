@@ -1,0 +1,290 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import {
+  CATEGORIA_LABEL,
+  COLUNAS,
+  COMO_LABEL,
+  PRIORIDADE_INFO,
+  STATUS_LABEL,
+  formatarData,
+  formatarEspera,
+  horasEsperando,
+} from '../lib/regras'
+import type { Condominio, Demanda, Evento, Prioridade, Status } from '../types'
+
+type Edicao = Pick<Demanda, 'status' | 'prioridade' | 'prazo' | 'delegado_para' | 'proximo_passo' | 'proximo_quando' | 'proximo_como'>
+
+export default function Detalhe({
+  demandaId,
+  condominios,
+  onFechar,
+  onSalvo,
+}: {
+  demandaId: string
+  condominios: Condominio[]
+  onFechar: () => void
+  onSalvo: (d: Demanda) => void
+}) {
+  const [d, setD] = useState<Demanda | null>(null)
+  const [eventos, setEventos] = useState<Evento[]>([])
+  const [edicao, setEdicao] = useState<Edicao | null>(null)
+  const [motivo, setMotivo] = useState('')
+  const [nota, setNota] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+
+  async function carregar() {
+    const [a, b] = await Promise.all([
+      supabase.from('demandas').select('*').eq('id', demandaId).single(),
+      supabase.from('demanda_eventos').select('*').eq('demanda_id', demandaId).order('quando', { ascending: false }),
+    ])
+    if (a.error) return setErro(a.error.message)
+    const dem = a.data as Demanda
+    setD(dem)
+    setEventos((b.data ?? []) as Evento[])
+    setEdicao({
+      status: dem.status,
+      prioridade: dem.prioridade,
+      prazo: dem.prazo,
+      delegado_para: dem.delegado_para,
+      proximo_passo: dem.proximo_passo,
+      proximo_quando: dem.proximo_quando,
+      proximo_como: dem.proximo_como,
+    })
+  }
+
+  useEffect(() => {
+    carregar()
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onFechar()
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demandaId])
+
+  if (!d || !edicao) {
+    return (
+      <Painel onFechar={onFechar}>
+        <p className="text-sm text-neutral-500">{erro ?? 'Carregando…'}</p>
+      </Painel>
+    )
+  }
+
+  const mudou = (Object.keys(edicao) as (keyof Edicao)[]).some((k) => (edicao[k] ?? null) !== (d[k] ?? null))
+  // Mudança de critério (prioridade ou prazo) é o que mais me ensina: aí pedimos o "por quê".
+  const mudouCriterio = edicao.prioridade !== d.prioridade || (edicao.prazo ?? null) !== (d.prazo ?? null)
+  const condominio = condominios.find((c) => c.id === d.condominio_id)
+
+  async function salvar() {
+    if (!edicao) return
+    setSalvando(true)
+    setErro(null)
+    const limpo = Object.fromEntries(Object.entries(edicao).map(([k, v]) => [k, v === '' ? null : v]))
+    const { data, error } = await supabase
+      .from('demandas')
+      .update({ ...limpo, motivo_alteracao: motivo.trim() || null })
+      .eq('id', d!.id)
+      .select()
+      .single()
+    setSalvando(false)
+    if (error) return setErro(error.message)
+    setMotivo('')
+    onSalvo(data as Demanda)
+    carregar()
+  }
+
+  async function adicionarNota() {
+    if (!nota.trim()) return
+    const { error } = await supabase
+      .from('demanda_eventos')
+      .insert({ demanda_id: d!.id, autor: 'murilo', tipo: 'nota', texto: nota.trim() })
+    if (error) return setErro(error.message)
+    setNota('')
+    carregar()
+  }
+
+  const set = <K extends keyof Edicao>(k: K, v: Edicao[K]) => setEdicao({ ...edicao, [k]: v })
+
+  return (
+    <Painel onFechar={onFechar}>
+      <div className="space-y-5">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-neutral-600">
+            {d.prioridade && (
+              <span className={`px-1.5 py-0.5 rounded font-medium ${PRIORIDADE_INFO[d.prioridade].cls}`}>{d.prioridade}</span>
+            )}
+            {condominio && <span>{condominio.nome}</span>}
+            {d.categoria && <span>· {CATEGORIA_LABEL[d.categoria] ?? d.categoria}</span>}
+          </div>
+          <h2 className="text-lg font-medium mt-1 leading-snug">{d.titulo}</h2>
+          <div className="text-xs text-neutral-500 mt-1 space-x-2">
+            {d.solicitante && <span>Solicitante: {d.solicitante}</span>}
+            {d.criada_em && <span>· criada em {formatarData(d.criada_em, true)}</span>}
+            <span>· esperando {formatarEspera(horasEsperando(d))}</span>
+          </div>
+        </div>
+
+        {d.justificativa && (
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm">
+            <div className="text-xs font-medium text-amber-900 mb-1">Por que está aqui</div>
+            <div className="text-amber-900">{d.justificativa}</div>
+          </div>
+        )}
+
+        {d.descricao && <p className="text-sm text-neutral-700 whitespace-pre-line">{d.descricao}</p>}
+
+        {d.origens?.length > 0 && (
+          <div>
+            <div className="text-xs font-medium text-neutral-500 mb-1">Origem</div>
+            <ul className="space-y-1 text-sm">
+              {d.origens.map((o, i) => (
+                <li key={i} className="flex gap-2">
+                  <span className="text-neutral-500 shrink-0">{o.tipo}{o.data ? ` · ${formatarData(o.data, true)}` : ''}</span>
+                  {o.link ? (
+                    <a href={o.link} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">
+                      {o.resumo ?? o.ref ?? 'abrir'}
+                    </a>
+                  ) : (
+                    <span>{o.resumo ?? o.ref}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <Campo label="Status">
+            <select value={edicao.status} onChange={(e) => set('status', e.target.value as Status)} className="campo">
+              {COLUNAS.map((c) => (
+                <option key={c.id} value={c.id}>{c.titulo}</option>
+              ))}
+            </select>
+          </Campo>
+          <Campo label="Prioridade">
+            <select
+              value={edicao.prioridade ?? ''}
+              onChange={(e) => set('prioridade', (e.target.value || null) as Prioridade | null)}
+              className="campo"
+            >
+              <option value="">Sem</option>
+              {(['P1', 'P2', 'P3', 'P4'] as const).map((p) => (
+                <option key={p} value={p}>{p} · {PRIORIDADE_INFO[p].quando}</option>
+              ))}
+            </select>
+          </Campo>
+          <Campo label="Prazo">
+            <input type="date" value={edicao.prazo ?? ''} onChange={(e) => set('prazo', e.target.value || null)} className="campo" />
+          </Campo>
+          <Campo label="Delegado para">
+            <input value={edicao.delegado_para ?? ''} onChange={(e) => set('delegado_para', e.target.value)} placeholder="Wesley (zelador)" className="campo" />
+          </Campo>
+          <Campo label="Próximo passo" largo>
+            <input value={edicao.proximo_passo ?? ''} onChange={(e) => set('proximo_passo', e.target.value)} placeholder="Ligar para o morador e combinar visita" className="campo" />
+          </Campo>
+          <Campo label="Quando">
+            <input type="date" value={edicao.proximo_quando ?? ''} onChange={(e) => set('proximo_quando', e.target.value || null)} className="campo" />
+          </Campo>
+          <Campo label="Como">
+            <select value={edicao.proximo_como ?? ''} onChange={(e) => set('proximo_como', e.target.value || null)} className="campo">
+              <option value="">—</option>
+              {Object.entries(COMO_LABEL).map(([k, v]) => (
+                <option key={k} value={k}>{v}</option>
+              ))}
+            </select>
+          </Campo>
+        </div>
+
+        {mudou && (
+          <div className="space-y-2">
+            {mudouCriterio && (
+              <textarea
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                rows={2}
+                placeholder="Por quê? (opcional, é assim que a classificação aprende com você)"
+                className="campo w-full"
+              />
+            )}
+            <div className="flex gap-2">
+              <button onClick={salvar} disabled={salvando} className="bg-neutral-900 text-white rounded-lg px-4 py-1.5 text-sm hover:bg-neutral-700">
+                {salvando ? 'Salvando…' : 'Salvar alterações'}
+              </button>
+              <button onClick={carregar} className="text-sm text-neutral-500 px-2">Descartar</button>
+            </div>
+          </div>
+        )}
+
+        {erro && <p className="text-sm text-red-700">{erro}</p>}
+
+        <div>
+          <div className="text-xs font-medium text-neutral-500 mb-2">Histórico</div>
+          <div className="flex gap-2 mb-3">
+            <input
+              value={nota}
+              onChange={(e) => setNota(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && adicionarNota()}
+              placeholder="Registrar o que foi feito"
+              className="campo flex-1"
+            />
+            <button onClick={adicionarNota} className="text-sm border border-neutral-300 rounded-lg px-3 hover:bg-neutral-50">Anotar</button>
+          </div>
+          <ol className="space-y-3 border-l border-neutral-200 ml-1">
+            {eventos.map((e) => (
+              <li key={e.id} className="pl-3 relative text-sm">
+                <span className={`absolute -left-[5px] top-1.5 w-2 h-2 rounded-full ${e.autor === 'murilo' ? 'bg-neutral-900' : 'bg-sky-500'}`} />
+                <div className="text-xs text-neutral-500">
+                  {formatarData(e.quando, true)} · {e.autor === 'murilo' ? 'Você' : e.autor === 'claude' ? 'Claude' : 'Sistema'}
+                </div>
+                <div>{descreverEvento(e)}</div>
+                {e.motivo && <div className="text-xs text-neutral-600 italic">Motivo: {e.motivo}</div>}
+                {e.origem_link && (
+                  <a href={e.origem_link} target="_blank" rel="noreferrer" className="text-xs text-sky-700 hover:underline">ver origem</a>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </Painel>
+  )
+}
+
+function descreverEvento(e: Evento): string {
+  switch (e.tipo) {
+    case 'criada':
+      return 'Demanda criada'
+    case 'status':
+      return `Status: ${STATUS_LABEL[e.de as Status] ?? e.de ?? '—'} → ${STATUS_LABEL[e.para as Status] ?? e.para}`
+    case 'prioridade':
+      return `Prioridade: ${e.de ?? 'sem'} → ${e.para ?? 'sem'}`
+    case 'prazo':
+      return `Prazo: ${e.de ? formatarData(e.de) : 'sem'} → ${e.para ? formatarData(e.para) : 'sem'}`
+    case 'delegado':
+      return e.para ? `Delegado para ${e.para}` : `Delegação removida (${e.de})`
+    default:
+      return e.texto ?? e.tipo
+  }
+}
+
+function Campo({ label, largo, children }: { label: string; largo?: boolean; children: React.ReactNode }) {
+  return (
+    <label className={`block ${largo ? 'col-span-2' : ''}`}>
+      <span className="text-xs text-neutral-500">{label}</span>
+      <div className="mt-1">{children}</div>
+    </label>
+  )
+}
+
+function Painel({ onFechar, children }: { onFechar: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-20 flex justify-end">
+      <div className="absolute inset-0 bg-black/30" onClick={onFechar} />
+      <aside className="relative w-full max-w-xl h-full bg-white overflow-y-auto p-6">
+        <button onClick={onFechar} className="absolute top-4 right-4 text-neutral-400 hover:text-neutral-900 text-sm">
+          Fechar
+        </button>
+        {children}
+      </aside>
+    </div>
+  )
+}

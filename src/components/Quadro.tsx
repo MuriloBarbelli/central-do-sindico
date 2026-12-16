@@ -1,0 +1,235 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  DndContext,
+  PointerSensor,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { supabase } from '../lib/supabase'
+import { COLUNAS, consumoSla, diasAtePrazo, ordenar } from '../lib/regras'
+import type { Condominio, Demanda, Status } from '../types'
+import Cartao from './Cartao'
+import Detalhe from './Detalhe'
+
+export default function Quadro({ email }: { email: string }) {
+  const [demandas, setDemandas] = useState<Demanda[]>([])
+  const [condominios, setCondominios] = useState<Condominio[]>([])
+  const [filtro, setFiltro] = useState<string>('todos')
+  const [busca, setBusca] = useState('')
+  const [aberta, setAberta] = useState<string | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [carregando, setCarregando] = useState(true)
+
+  const carregar = useCallback(async () => {
+    setErro(null)
+    const seteDias = new Date(Date.now() - 7 * 864e5).toISOString()
+    const [c, d] = await Promise.all([
+      supabase.from('condominios').select('*').eq('ativo', true).order('apelido'),
+      supabase
+        .from('demandas')
+        .select('*')
+        .or(`status.neq.concluido,concluida_em.gte.${seteDias}`),
+    ])
+    if (c.error || d.error) {
+      setErro((c.error ?? d.error)?.message ?? 'Erro ao carregar')
+    } else {
+      setCondominios(c.data as Condominio[])
+      setDemandas(d.data as Demanda[])
+    }
+    setCarregando(false)
+  }, [])
+
+  useEffect(() => {
+    carregar()
+  }, [carregar])
+
+  const porId = useMemo(() => Object.fromEntries(condominios.map((c) => [c.id, c])), [condominios])
+
+  const visiveis = useMemo(() => {
+    const termo = busca.trim().toLowerCase()
+    return demandas.filter((d) => {
+      if (filtro !== 'todos' && d.condominio_id !== filtro) return false
+      if (!termo) return true
+      return [d.titulo, d.descricao, d.solicitante, d.delegado_para]
+        .filter(Boolean)
+        .some((t) => t!.toLowerCase().includes(termo))
+    })
+  }, [demandas, filtro, busca])
+
+  const abertas = visiveis.filter((d) => d.status !== 'concluido')
+  const indicadores = [
+    { label: 'Críticas (P1)', valor: abertas.filter((d) => d.prioridade === 'P1').length, destaque: true },
+    { label: 'SLA estourado', valor: abertas.filter((d) => (consumoSla(d) ?? 0) >= 1).length },
+    {
+      label: 'Prazo em 7 dias',
+      valor: abertas.filter((d) => {
+        const dias = diasAtePrazo(d)
+        return dias !== null && dias <= 7
+      }).length,
+    },
+    { label: 'Aguardando terceiros', valor: abertas.filter((d) => d.status === 'aguardando').length },
+  ]
+
+  // Condomínios que têm demanda aparecem primeiro nos filtros.
+  const contagem = useMemo(() => {
+    const m: Record<string, number> = {}
+    demandas.filter((d) => d.status !== 'concluido').forEach((d) => {
+      if (d.condominio_id) m[d.condominio_id] = (m[d.condominio_id] ?? 0) + 1
+    })
+    return m
+  }, [demandas])
+  const chips = [...condominios].sort((a, b) => (contagem[b.id] ?? 0) - (contagem[a.id] ?? 0))
+
+  const sensores = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+
+  async function mover(e: DragEndEvent) {
+    const id = String(e.active.id)
+    const destino = e.over?.id as Status | undefined
+    const atual = demandas.find((d) => d.id === id)
+    if (!destino || !atual || atual.status === destino) return
+    setDemandas((lista) => lista.map((d) => (d.id === id ? { ...d, status: destino } : d)))
+    const { error } = await supabase.from('demandas').update({ status: destino }).eq('id', id)
+    if (error) {
+      setErro('Não consegui mover o cartão: ' + error.message)
+      carregar()
+    }
+  }
+
+  return (
+    <div className="min-h-screen">
+      <header className="bg-white border-b border-neutral-200 px-4 md:px-6 py-3 flex items-center gap-4">
+        <div className="font-medium">
+          Central do Síndico <span className="text-neutral-400 font-normal">/ Demandas</span>
+        </div>
+        <input
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="Buscar por título, pessoa, apto"
+          className="ml-auto hidden md:block w-72 border border-neutral-300 rounded-lg px-3 py-1.5 text-sm"
+        />
+        <button onClick={carregar} className="text-sm border border-neutral-300 rounded-lg px-3 py-1.5 hover:bg-neutral-50">
+          Atualizar
+        </button>
+        <button
+          onClick={() => supabase.auth.signOut()}
+          title={email}
+          className="text-sm text-neutral-500 hover:text-neutral-900"
+        >
+          Sair
+        </button>
+      </header>
+
+      <main className="p-4 md:p-6 space-y-4">
+        {erro && (
+          <div className="bg-red-50 border border-red-200 text-red-800 text-sm rounded-lg px-3 py-2">{erro}</div>
+        )}
+
+        <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {indicadores.map((k) => (
+            <div key={k.label} className="bg-white border border-neutral-200 rounded-xl px-4 py-3">
+              <div className="text-xs text-neutral-500">{k.label}</div>
+              <div className={`text-2xl font-medium ${k.destaque && k.valor > 0 ? 'text-red-700' : ''}`}>{k.valor}</div>
+            </div>
+          ))}
+        </section>
+
+        <section className="flex gap-2 flex-wrap">
+          <Chip ativo={filtro === 'todos'} onClick={() => setFiltro('todos')}>
+            Todos
+          </Chip>
+          {chips.map((c) => (
+            <Chip key={c.id} ativo={filtro === c.id} onClick={() => setFiltro(c.id)} cor={c.cor}>
+              {c.apelido}
+              {contagem[c.id] ? <span className="ml-1 opacity-60">{contagem[c.id]}</span> : null}
+            </Chip>
+          ))}
+        </section>
+
+        {carregando ? (
+          <p className="text-sm text-neutral-500">Carregando demandas…</p>
+        ) : (
+          <DndContext sensors={sensores} onDragEnd={mover}>
+            <section className="grid grid-flow-col auto-cols-[minmax(260px,1fr)] gap-3 overflow-x-auto pb-4">
+              {COLUNAS.map((col) => {
+                const itens = visiveis.filter((d) => d.status === col.id).sort(ordenar)
+                return (
+                  <Coluna key={col.id} id={col.id} titulo={col.titulo} dica={col.dica} total={itens.length}>
+                    {itens.map((d) => (
+                      <Cartao key={d.id} demanda={d} condominio={porId[d.condominio_id ?? '']} onAbrir={() => setAberta(d.id)} />
+                    ))}
+                    {itens.length === 0 && <p className="text-xs text-neutral-400 px-1 py-4 text-center">Nada aqui</p>}
+                  </Coluna>
+                )
+              })}
+            </section>
+          </DndContext>
+        )}
+      </main>
+
+      {aberta && (
+        <Detalhe
+          demandaId={aberta}
+          condominios={condominios}
+          onFechar={() => setAberta(null)}
+          onSalvo={(d) => setDemandas((lista) => lista.map((x) => (x.id === d.id ? d : x)))}
+        />
+      )}
+    </div>
+  )
+}
+
+function Coluna({
+  id,
+  titulo,
+  dica,
+  total,
+  children,
+}: {
+  id: string
+  titulo: string
+  dica: string
+  total: number
+  children: React.ReactNode
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id })
+  return (
+    <div
+      ref={setNodeRef}
+      className={`rounded-xl p-2 min-h-[200px] transition-colors ${isOver ? 'bg-sky-100' : 'bg-neutral-200/60'}`}
+    >
+      <div className="flex items-baseline justify-between px-1 pb-2">
+        <div className="text-sm font-medium">
+          {titulo} <span className="text-neutral-400 font-normal">{total}</span>
+        </div>
+        <div className="text-[11px] text-neutral-500">{dica}</div>
+      </div>
+      <div className="space-y-2">{children}</div>
+    </div>
+  )
+}
+
+function Chip({
+  ativo,
+  onClick,
+  cor,
+  children,
+}: {
+  ativo: boolean
+  onClick: () => void
+  cor?: string | null
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`text-xs px-3 py-1 rounded-full border flex items-center gap-1.5 ${
+        ativo ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-white border-neutral-300 text-neutral-700 hover:bg-neutral-50'
+      }`}
+    >
+      {cor && <span className="w-2 h-2 rounded-full" style={{ background: cor }} />}
+      {children}
+    </button>
+  )
+}
