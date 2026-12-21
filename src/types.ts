@@ -41,6 +41,9 @@ export interface Demanda {
   sugestao_acao: string | null
   rascunho_resposta: string | null
   claude_chat_id: string | null
+  tipo: 'demanda' | 'rapida'
+  acao_rapida: string | null
+  rascunho_link: string | null
   origens: Origem[]
   concluida_em: string | null
   inserido_em: string

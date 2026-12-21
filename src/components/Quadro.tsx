@@ -13,6 +13,7 @@ import type { Condominio, Demanda, Status } from '../types'
 import Cartao from './Cartao'
 import Detalhe from './Detalhe'
 import Projetos from './Projetos'
+import FilaRapida from './FilaRapida'
 
 type Modo = 'geral' | 'whatsapp' | 'email'
 const MODOS: { id: Modo; titulo: string }[] = [
@@ -76,6 +77,7 @@ export default function Quadro({ email }: { email: string }) {
   const [carregando, setCarregando] = useState(true)
   const [verProjetos, setVerProjetos] = useState(false)
   const [foco, setFoco] = useState<Foco | null>(null)
+  const [vista, setVista] = useState<'quadro' | 'fila'>('quadro')
 
   const carregar = useCallback(async () => {
     setErro(null)
@@ -114,13 +116,17 @@ export default function Quadro({ email }: { email: string }) {
     })
   }, [demandas, filtro, busca, modo])
 
-  const abertas = visiveis.filter((d) => d.status !== 'concluido')
+  // Itens rápidos ficam fora do kanban e dos indicadores: vão para a aba Fila rápida.
+  const visDemandas = visiveis.filter((d) => d.tipo !== 'rapida')
+  const visRapidas = visiveis.filter((d) => d.tipo === 'rapida')
+  const rapidasPendentes = visRapidas.filter((d) => d.status !== 'concluido').length
+  const abertas = visDemandas.filter((d) => d.status !== 'concluido')
   const indicadores = FOCOS.map((f) => ({ ...f, valor: abertas.filter(f.teste).length }))
   // O foco (clique num indicador) filtra o quadro; o número dos indicadores não muda com ele.
   const focoAtual = FOCOS.find((f) => f.id === foco)
-  const noQuadro = focoAtual ? visiveis.filter(focoAtual.teste) : visiveis
+  const noQuadro = focoAtual ? visDemandas.filter(focoAtual.teste) : visDemandas
 
-  const abertasTodas = demandas.filter((d) => d.status !== 'concluido')
+  const abertasTodas = demandas.filter((d) => d.status !== 'concluido' && d.tipo !== 'rapida')
   const porModo: Record<Modo, number> = {
     geral: abertasTodas.length,
     whatsapp: abertasTodas.filter((d) => temOrigem(d, 'whatsapp')).length,
@@ -198,6 +204,25 @@ export default function Quadro({ email }: { email: string }) {
           ))}
         </section>
 
+        <section className="flex gap-4 border-b border-neutral-200 text-sm">
+          {([
+            ['quadro', 'Quadro de demandas', abertas.length],
+            ['fila', 'Fila rápida', rapidasPendentes],
+          ] as const).map(([id, titulo, n]) => (
+            <button
+              key={id}
+              onClick={() => setVista(id)}
+              className={`pb-2 -mb-px border-b-2 ${vista === id ? 'border-neutral-900 font-medium' : 'border-transparent text-neutral-500 hover:text-neutral-900'}`}
+            >
+              {titulo} <span className="text-neutral-400 font-normal">{n}</span>
+            </button>
+          ))}
+        </section>
+
+        {vista === 'fila' ? (
+          <FilaRapida itens={visRapidas} porId={porId} onAbrir={(id) => setAberta(id)} onMudou={carregar} />
+        ) : (
+        <>
         <section className="grid grid-cols-2 md:grid-cols-5 gap-3">
           {indicadores.map((k) => {
             const ativo = foco === k.id
@@ -253,6 +278,8 @@ export default function Quadro({ email }: { email: string }) {
               })}
             </section>
           </DndContext>
+        )}
+        </>
         )}
       </main>
 

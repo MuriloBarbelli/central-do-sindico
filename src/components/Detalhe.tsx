@@ -93,6 +93,22 @@ export default function Detalhe({
     carregar()
   }
 
+  async function mudarTipo(tipo: 'demanda' | 'rapida') {
+    const { data, error } = await supabase
+      .from('demandas')
+      .update(
+        tipo === 'rapida'
+          ? { tipo, acao_rapida: d!.acao_rapida ?? 'outro', motivo_alteracao: 'Murilo classificou como item rápido' }
+          : { tipo, status: 'triagem', motivo_alteracao: 'Murilo classificou como demanda' },
+      )
+      .eq('id', d!.id)
+      .select()
+      .single()
+    if (error) return setErro(error.message)
+    onSalvo(data as Demanda)
+    carregar()
+  }
+
   async function adicionarNota() {
     if (!nota.trim()) return
     const { error } = await supabase
@@ -143,6 +159,11 @@ export default function Detalhe({
         )}
 
         {d.rascunho_resposta && <Rascunho texto={d.rascunho_resposta} />}
+        {d.rascunho_link && (
+          <a href={d.rascunho_link} target="_blank" rel="noreferrer" className="block text-sm text-[#c96442] hover:underline -mt-3">
+            Abrir rascunho pronto no Outlook (confira e envie)
+          </a>
+        )}
 
         {d.origens?.length > 0 && (
           <div>
@@ -230,6 +251,14 @@ export default function Detalhe({
         )}
 
         {erro && <p className="text-sm text-red-700">{erro}</p>}
+
+        <div className="text-xs text-neutral-500">
+          {d.tipo === 'rapida' ? (
+            <button onClick={() => mudarTipo('demanda')} className="underline hover:text-neutral-900">Era maior do que parecia: virar demanda</button>
+          ) : (
+            <button onClick={() => mudarTipo('rapida')} className="underline hover:text-neutral-900">É coisa rápida: mandar para a fila rápida</button>
+          )}
+        </div>
 
         <div>
           <div className="text-xs font-medium text-neutral-500 mb-2">Histórico</div>
