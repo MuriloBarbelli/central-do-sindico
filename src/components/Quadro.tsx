@@ -21,6 +21,30 @@ const MODOS: { id: Modo; titulo: string }[] = [
   { id: 'email', titulo: 'E-mail' },
 ]
 
+type Foco = 'p1' | 'hoje' | 'sla' | 'prazo' | 'aguardando'
+const hojeISO = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD no fuso do navegador
+const FOCOS: { id: Foco; label: string; destaque?: boolean; teste: (d: Demanda) => boolean }[] = [
+  { id: 'p1', label: 'Críticas (P1)', destaque: true, teste: (d) => d.status !== 'concluido' && d.prioridade === 'P1' },
+  {
+    // Para hoje: P1, prazo vencido ou de hoje, ou próximo passo marcado para hoje ou antes.
+    id: 'hoje',
+    label: 'Para hoje',
+    teste: (d) =>
+      d.status !== 'concluido' &&
+      (d.prioridade === 'P1' || (d.prazo !== null && d.prazo <= hojeISO()) || (d.proximo_quando !== null && d.proximo_quando <= hojeISO())),
+  },
+  { id: 'sla', label: 'SLA estourado', teste: (d) => d.status !== 'concluido' && (consumoSla(d) ?? 0) >= 1 },
+  {
+    id: 'prazo',
+    label: 'Prazo em 7 dias',
+    teste: (d) => {
+      const dias = diasAtePrazo(d)
+      return d.status !== 'concluido' && dias !== null && dias <= 7
+    },
+  },
+  { id: 'aguardando', label: 'Aguardando terceiros', teste: (d) => d.status === 'aguardando' },
+]
+
 /** A demanda veio (também) por esse canal? Se veio pelos dois, aparece nos dois modos. */
 const temOrigem = (d: Demanda, canal: 'whatsapp' | 'email') => (d.origens ?? []).some((o) => o.tipo === canal)
 
@@ -51,6 +75,7 @@ export default function Quadro({ email }: { email: string }) {
   const [erro, setErro] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [verProjetos, setVerProjetos] = useState(false)
+  const [foco, setFoco] = useState<Foco | null>(null)
 
   const carregar = useCallback(async () => {
     setErro(null)
@@ -90,18 +115,10 @@ export default function Quadro({ email }: { email: string }) {
   }, [demandas, filtro, busca, modo])
 
   const abertas = visiveis.filter((d) => d.status !== 'concluido')
-  const indicadores = [
-    { label: 'Críticas (P1)', valor: abertas.filter((d) => d.prioridade === 'P1').length, destaque: true },
-    { label: 'SLA estourado', valor: abertas.filter((d) => (consumoSla(d) ?? 0) >= 1).length },
-    {
-      label: 'Prazo em 7 dias',
-      valor: abertas.filter((d) => {
-        const dias = diasAtePrazo(d)
-        return dias !== null && dias <= 7
-      }).length,
-    },
-    { label: 'Aguardando terceiros', valor: abertas.filter((d) => d.status === 'aguardando').length },
-  ]
+  const indicadores = FOCOS.map((f) => ({ ...f, valor: abertas.filter(f.teste).length }))
+  // O foco (clique num indicador) filtra o quadro; o número dos indicadores não muda com ele.
+  const focoAtual = FOCOS.find((f) => f.id === foco)
+  const noQuadro = focoAtual ? visiveis.filter(focoAtual.teste) : visiveis
 
   const abertasTodas = demandas.filter((d) => d.status !== 'concluido')
   const porModo: Record<Modo, number> = {
@@ -181,14 +198,30 @@ export default function Quadro({ email }: { email: string }) {
           ))}
         </section>
 
-        <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {indicadores.map((k) => (
-            <div key={k.label} className="bg-white border border-neutral-200 rounded-xl px-4 py-3">
-              <div className="text-xs text-neutral-500">{k.label}</div>
-              <div className={`text-2xl font-medium ${k.destaque && k.valor > 0 ? 'text-red-700' : ''}`}>{k.valor}</div>
-            </div>
-          ))}
+        <section className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          {indicadores.map((k) => {
+            const ativo = foco === k.id
+            return (
+              <button
+                key={k.id}
+                onClick={() => setFoco(ativo ? null : k.id)}
+                title={ativo ? 'Clique para mostrar tudo' : `Mostrar só: ${k.label}`}
+                className={`text-left rounded-xl px-4 py-3 border transition-colors ${
+                  ativo ? 'bg-neutral-900 border-neutral-900 text-white' : 'bg-white border-neutral-200 hover:border-neutral-400'
+                }`}
+              >
+                <div className={`text-xs ${ativo ? 'text-neutral-300' : 'text-neutral-500'}`}>{k.label}</div>
+                <div className={`text-2xl font-medium ${!ativo && k.destaque && k.valor > 0 ? 'text-red-700' : ''}`}>{k.valor}</div>
+              </button>
+            )
+          })}
         </section>
+        {focoAtual && (
+          <div className="text-sm text-neutral-600 -mt-2">
+            Mostrando só <b className="font-medium">{focoAtual.label.toLowerCase()}</b>.{' '}
+            <button onClick={() => setFoco(null)} className="underline hover:text-neutral-900">Mostrar tudo</button>
+          </div>
+        )}
 
         <section className="flex gap-2 flex-wrap">
           <Chip ativo={filtro === 'todos'} onClick={() => setFiltro('todos')}>
@@ -208,7 +241,7 @@ export default function Quadro({ email }: { email: string }) {
           <DndContext sensors={sensores} onDragEnd={mover}>
             <section className="grid grid-flow-col auto-cols-[minmax(260px,1fr)] gap-3 overflow-x-auto pb-4">
               {COLUNAS.map((col) => {
-                const itens = visiveis.filter((d) => d.status === col.id).sort(ordenar)
+                const itens = noQuadro.filter((d) => d.status === col.id).sort(ordenar)
                 return (
                   <Coluna key={col.id} id={col.id} titulo={col.titulo} dica={col.dica} total={itens.length}>
                     {itens.map((d) => (
