@@ -37,6 +37,8 @@ export interface Demanda {
   proximo_quando: string | null
   proximo_como: string | null
   delegado_para: string | null
+  sugestao_acao: string | null
+  rascunho_resposta: string | null
   origens: Origem[]
   concluida_em: string | null
   inserido_em: string

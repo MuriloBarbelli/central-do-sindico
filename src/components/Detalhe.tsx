@@ -132,19 +132,31 @@ export default function Detalhe({
 
         {d.descricao && <p className="text-sm text-neutral-700 whitespace-pre-line">{d.descricao}</p>}
 
+        {d.sugestao_acao && (
+          <div className="bg-sky-50 border border-sky-200 rounded-lg p-3 text-sm">
+            <div className="text-xs font-medium text-sky-900 mb-1">Sugestão de ação</div>
+            <div className="text-sky-950 whitespace-pre-line">{d.sugestao_acao}</div>
+          </div>
+        )}
+
+        {d.rascunho_resposta && <Rascunho texto={d.rascunho_resposta} />}
+
         {d.origens?.length > 0 && (
           <div>
             <div className="text-xs font-medium text-neutral-500 mb-1">Origem</div>
-            <ul className="space-y-1 text-sm">
+            <ul className="space-y-2 text-sm">
               {d.origens.map((o, i) => (
-                <li key={i} className="flex gap-2">
-                  <span className="text-neutral-500 shrink-0">{o.tipo}{o.data ? ` · ${formatarData(o.data, true)}` : ''}</span>
-                  {o.link ? (
-                    <a href={o.link} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">
-                      {o.resumo ?? o.ref ?? 'abrir'}
+                <li key={i} className="border-l-2 border-neutral-200 pl-2">
+                  <div className="text-xs text-neutral-500">
+                    {o.tipo === 'email' ? 'E-mail' : o.tipo === 'whatsapp' ? 'WhatsApp' : o.tipo}
+                    {o.ref ? ` · ${o.ref}` : ''}
+                    {o.data ? ` · ${formatarData(o.data, true)}` : ''}
+                  </div>
+                  {o.resumo && <div className="text-neutral-800">“{o.resumo}”</div>}
+                  {o.link && (
+                    <a href={o.link} target="_blank" rel="noreferrer" className="text-xs text-sky-700 hover:underline">
+                      Abrir no Outlook
                     </a>
-                  ) : (
-                    <span>{o.resumo ?? o.ref}</span>
                   )}
                 </li>
               ))}
@@ -264,6 +276,30 @@ function descreverEvento(e: Evento): string {
     default:
       return e.texto ?? e.tipo
   }
+}
+
+function Rascunho({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState(false)
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(texto)
+      setCopiado(true)
+      setTimeout(() => setCopiado(false), 2000)
+    } catch {
+      setCopiado(false)
+    }
+  }
+  return (
+    <div className="bg-neutral-50 border border-neutral-200 rounded-lg p-3 text-sm">
+      <div className="flex items-center justify-between mb-1">
+        <div className="text-xs font-medium text-neutral-600">Rascunho de resposta</div>
+        <button onClick={copiar} className="text-xs border border-neutral-300 rounded px-2 py-0.5 bg-white hover:bg-neutral-100">
+          {copiado ? 'Copiado' : 'Copiar'}
+        </button>
+      </div>
+      <div className="whitespace-pre-line text-neutral-800">{texto}</div>
+    </div>
+  )
 }
 
 function Campo({ label, largo, children }: { label: string; largo?: boolean; children: React.ReactNode }) {
