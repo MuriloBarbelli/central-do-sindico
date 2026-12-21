@@ -13,7 +13,7 @@ export function extrairIdProjeto(texto: string): string | null {
 const corta = (t: string | null | undefined, n: number) => (!t ? '' : t.length > n ? t.slice(0, n) + '…' : t)
 
 /** Monta o prompt que abre a conversa sobre a demanda. */
-export function montarPrompt(d: Demanda, c?: Condominio): string {
+export function montarPrompt(d: Demanda, c?: Condominio, comoSeguir = ''): string {
   const linhas: string[] = []
   linhas.push('Quero tratar esta demanda da Central do Síndico com você.')
   linhas.push('')
@@ -55,7 +55,15 @@ export function montarPrompt(d: Demanda, c?: Condominio): string {
   linhas.push(
     'Logo na sua primeira resposta, vincule esta conversa ao cartão: use a ferramenta de chats recentes para achar o link desta conversa (claude.ai/chat/...), confirme pelo título ou pelo conteúdo que é esta mesma, e grave só o id (o código no fim do link) em central.demandas.claude_chat_id. Se não tiver certeza de qual é, não grave: me avise, que eu colo o link no painel.',
   )
+  linhas.push('')
+  // Última linha de propósito: o cursor fica aqui para o Murilo escrever como quer seguir.
+  linhas.push(`COMO QUERO SEGUIR: ${comoSeguir.trim()}`)
   return linhas.join('\n')
+}
+
+/** Abre o projeto no app desktop (documentado). O app não aceita prompt nesse link: ele vai pela área de transferência. */
+export function linkProjetoApp(projetoId: string): string {
+  return `claude://claude.ai/project/${projetoId}`
 }
 
 /** Link para continuar um chat que já existe. */

@@ -11,7 +11,7 @@ import {
   horasEsperando,
 } from '../lib/regras'
 import type { Condominio, Demanda, Evento, Prioridade, Status } from '../types'
-import { PROJETO_PADRAO, ehCelular, extrairIdProjeto, linkChat, linkClaude, montarPrompt } from '../lib/claude'
+import { PROJETO_PADRAO, ehCelular, extrairIdProjeto, linkChat, linkClaude, linkProjetoApp, montarPrompt } from '../lib/claude'
 
 type Edicao = Pick<Demanda, 'status' | 'prioridade' | 'prazo' | 'delegado_para' | 'proximo_passo' | 'proximo_quando' | 'proximo_como'>
 
@@ -293,22 +293,34 @@ function BotaoClaude({
   const [aviso, setAviso] = useState<string | null>(null)
   const [editando, setEditando] = useState(false)
   const [linkColado, setLinkColado] = useState('')
+  const [comoSeguir, setComoSeguir] = useState('')
   const projeto = condominio?.claude_project_id ?? null
   const chat = demanda.claude_chat_id
   const celular = ehCelular()
 
   async function novoChat(noApp: boolean) {
-    const prompt = montarPrompt(demanda, condominio)
-    const link = linkClaude(prompt, projeto ?? PROJETO_PADRAO, noApp)
-    // Abre antes de qualquer await, senão o navegador pode bloquear.
-    if (noApp) window.location.href = link
-    else window.open(link, '_blank', 'noopener')
+    const prompt = montarPrompt(demanda, condominio, comoSeguir)
+    const idProjeto = projeto ?? PROJETO_PADRAO
+    // No app: abre o projeto (link documentado) e o prompt vai pela área de transferência.
+    // No navegador: abre no projeto já com a mensagem preenchida (parâmetro não documentado).
+    const link = noApp ? linkProjetoApp(idProjeto) : linkClaude(prompt, idProjeto)
+    // Copia antes de abrir: ao trocar de janela, o navegador pode negar a área de transferência.
+    let copiou = false
     try {
       await navigator.clipboard.writeText(prompt)
-      setAviso('Prompt também copiado: se a mensagem vier vazia, cole com Ctrl+V. O Claude vai tentar vincular o chat a este cartão sozinho.')
+      copiou = true
     } catch {
-      setAviso(null)
+      copiou = false
     }
+    if (noApp) window.location.href = link
+    else window.open(link, '_blank', 'noopener')
+    setAviso(
+      noApp
+        ? copiou
+          ? `Abrindo o projeto ${condominio?.apelido ?? 'Síndico Profissional'} no app. Clique na caixa de mensagem e cole com Ctrl+V.`
+          : 'Não consegui copiar o prompt. Use "abrir no navegador".'
+        : 'Prompt também copiado: se a mensagem vier vazia, cole com Ctrl+V.',
+    )
   }
 
   function continuar(noApp: boolean) {
@@ -360,6 +372,13 @@ function BotaoClaude({
         </>
       ) : (
         <>
+          <textarea
+            value={comoSeguir}
+            onChange={(e) => setComoSeguir(e.target.value)}
+            rows={2}
+            placeholder="Como quer seguir? (opcional: vai no fim do prompt, ou escreva depois no Claude)"
+            className="campo w-full mb-2"
+          />
           <button onClick={() => novoChat(!celular)} className="w-full bg-[#c96442] text-white rounded-lg py-2 text-sm hover:opacity-90">
             Tratar com Claude{condominio ? ` no projeto ${condominio.apelido}` : ''}
           </button>
