@@ -50,7 +50,10 @@ export default function Cartao({
             {condominio.apelido}
           </span>
         )}
-        {origem && <span className="ml-auto text-neutral-400">{ICONE_ORIGEM[origem] ?? origem}</span>}
+        <span className="ml-auto flex gap-1.5 text-neutral-400">
+          {d.claude_chat_id && <span className="text-[#c96442]" title="Tem conversa no Claude">Chat</span>}
+          {origem && <span>{ICONE_ORIGEM[origem] ?? origem}</span>}
+        </span>
       </div>
 
       <div className="mt-1.5 leading-snug">{d.titulo}</div>

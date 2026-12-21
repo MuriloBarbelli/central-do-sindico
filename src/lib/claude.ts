@@ -51,7 +51,16 @@ export function montarPrompt(d: Demanda, c?: Condominio): string {
   linhas.push(
     `Quando decidirmos algo, atualize o cartão na Central (Supabase, projeto memoria-whatsapp, tabela central.demandas, id ${d.id}) e registre uma nota em central.demanda_eventos. Mudanças de status, prioridade ou prazo: preencha motivo_alteracao.`,
   )
+  linhas.push('')
+  linhas.push(
+    'Logo na sua primeira resposta, vincule esta conversa ao cartão: use a ferramenta de chats recentes para achar o link desta conversa (claude.ai/chat/...), confirme pelo título ou pelo conteúdo que é esta mesma, e grave só o id (o código no fim do link) em central.demandas.claude_chat_id. Se não tiver certeza de qual é, não grave: me avise, que eu colo o link no painel.',
+  )
   return linhas.join('\n')
+}
+
+/** Link para continuar um chat que já existe. */
+export function linkChat(chatId: string, app = false): string {
+  return app ? `claude://claude.ai/chat/${chatId}` : `https://claude.ai/chat/${chatId}`
 }
 
 /**

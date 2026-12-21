@@ -40,6 +40,7 @@ export interface Demanda {
   delegado_para: string | null
   sugestao_acao: string | null
   rascunho_resposta: string | null
+  claude_chat_id: string | null
   origens: Origem[]
   concluida_em: string | null
   inserido_em: string

@@ -11,7 +11,7 @@ import {
   horasEsperando,
 } from '../lib/regras'
 import type { Condominio, Demanda, Evento, Prioridade, Status } from '../types'
-import { PROJETO_PADRAO, ehCelular, linkClaude, montarPrompt } from '../lib/claude'
+import { PROJETO_PADRAO, ehCelular, extrairIdProjeto, linkChat, linkClaude, montarPrompt } from '../lib/claude'
 
 type Edicao = Pick<Demanda, 'status' | 'prioridade' | 'prazo' | 'delegado_para' | 'proximo_passo' | 'proximo_quando' | 'proximo_como'>
 
@@ -124,7 +124,7 @@ export default function Detalhe({
           </div>
         </div>
 
-        <BotaoClaude demanda={d} condominio={condominio} />
+        <BotaoClaude demanda={d} condominio={condominio} onAtualizado={(dem) => { onSalvo(dem); carregar() }} />
 
         {d.justificativa && (
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm">
@@ -281,13 +281,23 @@ function descreverEvento(e: Evento): string {
   }
 }
 
-function BotaoClaude({ demanda, condominio }: { demanda: Demanda; condominio?: Condominio }) {
+function BotaoClaude({
+  demanda,
+  condominio,
+  onAtualizado,
+}: {
+  demanda: Demanda
+  condominio?: Condominio
+  onAtualizado: (d: Demanda) => void
+}) {
   const [aviso, setAviso] = useState<string | null>(null)
+  const [editando, setEditando] = useState(false)
+  const [linkColado, setLinkColado] = useState('')
   const projeto = condominio?.claude_project_id ?? null
-
+  const chat = demanda.claude_chat_id
   const celular = ehCelular()
 
-  async function abrir(noApp: boolean) {
+  async function novoChat(noApp: boolean) {
     const prompt = montarPrompt(demanda, condominio)
     const link = linkClaude(prompt, projeto ?? PROJETO_PADRAO, noApp)
     // Abre antes de qualquer await, senão o navegador pode bloquear.
@@ -295,30 +305,94 @@ function BotaoClaude({ demanda, condominio }: { demanda: Demanda; condominio?: C
     else window.open(link, '_blank', 'noopener')
     try {
       await navigator.clipboard.writeText(prompt)
-      setAviso(
-        noApp
-          ? 'Prompt também copiado. Se o app não abrir ou vier com a mensagem vazia, cole com Ctrl+V ou use "abrir no navegador".'
-          : 'Prompt também copiado. Se o Claude abrir com a mensagem vazia, cole com Ctrl+V.',
-      )
+      setAviso('Prompt também copiado: se a mensagem vier vazia, cole com Ctrl+V. O Claude vai tentar vincular o chat a este cartão sozinho.')
     } catch {
       setAviso(null)
     }
   }
 
+  function continuar(noApp: boolean) {
+    if (!chat) return
+    const link = linkChat(chat, noApp)
+    if (noApp) window.location.href = link
+    else window.open(link, '_blank', 'noopener')
+  }
+
+  async function salvarChat(valor: string | null) {
+    const id = valor ? extrairIdProjeto(valor) : null
+    if (valor && !id) {
+      setAviso('Link inválido: copie o endereço do chat (claude.ai/chat/...).')
+      return
+    }
+    const { data, error } = await supabase
+      .from('demandas')
+      .update({ claude_chat_id: id })
+      .eq('id', demanda.id)
+      .select()
+      .single()
+    if (error) return setAviso('Erro: ' + error.message)
+    await supabase.from('demanda_eventos').insert({
+      demanda_id: demanda.id,
+      autor: 'murilo',
+      tipo: 'nota',
+      texto: id ? 'Chat do Claude vinculado ao cartão' : 'Chat do Claude desvinculado do cartão',
+    })
+    setEditando(false)
+    setLinkColado('')
+    setAviso(null)
+    onAtualizado(data as Demanda)
+  }
+
   return (
     <div>
-      <button onClick={() => abrir(!celular)} className="w-full bg-[#c96442] text-white rounded-lg py-2 text-sm hover:opacity-90">
-        Tratar com Claude{condominio ? ` no projeto ${condominio.apelido}` : ''}
-      </button>
-      {!celular && (
-        <button onClick={() => abrir(false)} className="text-xs text-neutral-500 hover:text-neutral-900 underline mt-1">
-          abrir no navegador
-        </button>
+      {chat ? (
+        <>
+          <button onClick={() => continuar(!celular)} className="w-full bg-[#c96442] text-white rounded-lg py-2 text-sm hover:opacity-90">
+            Continuar conversa no Claude
+          </button>
+          <div className="flex flex-wrap gap-x-3 mt-1 text-xs text-neutral-500">
+            {!celular && (
+              <button onClick={() => continuar(false)} className="underline hover:text-neutral-900">abrir no navegador</button>
+            )}
+            <button onClick={() => novoChat(!celular)} className="underline hover:text-neutral-900">começar novo chat</button>
+            <button onClick={() => setEditando(!editando)} className="underline hover:text-neutral-900">trocar chat vinculado</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <button onClick={() => novoChat(!celular)} className="w-full bg-[#c96442] text-white rounded-lg py-2 text-sm hover:opacity-90">
+            Tratar com Claude{condominio ? ` no projeto ${condominio.apelido}` : ''}
+          </button>
+          <div className="flex flex-wrap gap-x-3 mt-1 text-xs text-neutral-500">
+            {!celular && (
+              <button onClick={() => novoChat(false)} className="underline hover:text-neutral-900">abrir no navegador</button>
+            )}
+            <button onClick={() => setEditando(!editando)} className="underline hover:text-neutral-900">já tenho um chat sobre isso</button>
+          </div>
+          {!projeto && (
+            <p className="text-xs text-amber-700 mt-1">
+              {condominio?.apelido ?? 'Este cartão'} ainda não tem projeto do Claude cadastrado: vai abrir no projeto Síndico Profissional. Cadastre em "Projetos".
+            </p>
+          )}
+        </>
       )}
-      {!projeto && (
-        <p className="text-xs text-amber-700 mt-1">
-          {condominio?.apelido ?? 'Este cartão'} ainda não tem projeto do Claude cadastrado: vai abrir no projeto Síndico Profissional. Cadastre em "Projetos".
-        </p>
+      {editando && (
+        <div className="flex gap-2 mt-2">
+          <input
+            value={linkColado}
+            onChange={(e) => setLinkColado(e.target.value)}
+            placeholder="Cole o link do chat: https://claude.ai/chat/..."
+            className="campo flex-1"
+          />
+          <button onClick={() => salvarChat(linkColado.trim())} className="text-sm border border-neutral-300 rounded-lg px-3 hover:bg-neutral-50">
+            Vincular
+          </button>
+          {chat && (
+            <button onClick={() => salvarChat(null)} className="text-sm text-neutral-500 px-2 hover:text-red-700">
+              Remover
+            </button>
+          )}
+        </div>
       )}
       {aviso && <p className="text-xs text-neutral-500 mt-1">{aviso}</p>}
     </div>
