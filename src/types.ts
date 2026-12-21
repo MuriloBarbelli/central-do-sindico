@@ -7,6 +7,7 @@ export interface Condominio {
   apelido: string
   cor: string | null
   ativo: boolean
+  claude_project_id: string | null
 }
 
 export interface Origem {

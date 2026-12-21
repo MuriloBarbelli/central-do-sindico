@@ -11,6 +11,7 @@ import {
   horasEsperando,
 } from '../lib/regras'
 import type { Condominio, Demanda, Evento, Prioridade, Status } from '../types'
+import { PROJETO_PADRAO, linkClaude, montarPrompt } from '../lib/claude'
 
 type Edicao = Pick<Demanda, 'status' | 'prioridade' | 'prazo' | 'delegado_para' | 'proximo_passo' | 'proximo_quando' | 'proximo_como'>
 
@@ -122,6 +123,8 @@ export default function Detalhe({
             <span>· esperando {formatarEspera(horasEsperando(d))}</span>
           </div>
         </div>
+
+        <BotaoClaude demanda={d} condominio={condominio} />
 
         {d.justificativa && (
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm">
@@ -276,6 +279,37 @@ function descreverEvento(e: Evento): string {
     default:
       return e.texto ?? e.tipo
   }
+}
+
+function BotaoClaude({ demanda, condominio }: { demanda: Demanda; condominio?: Condominio }) {
+  const [aviso, setAviso] = useState<string | null>(null)
+  const projeto = condominio?.claude_project_id ?? null
+
+  async function abrir() {
+    const prompt = montarPrompt(demanda, condominio)
+    // Abre a aba antes de qualquer await, senão o navegador pode bloquear como pop-up.
+    window.open(linkClaude(prompt, projeto ?? PROJETO_PADRAO), '_blank', 'noopener')
+    try {
+      await navigator.clipboard.writeText(prompt)
+      setAviso('Prompt também copiado. Se o Claude abrir com a mensagem vazia, cole com Ctrl+V.')
+    } catch {
+      setAviso(null)
+    }
+  }
+
+  return (
+    <div>
+      <button onClick={abrir} className="w-full bg-[#c96442] text-white rounded-lg py-2 text-sm hover:opacity-90">
+        Tratar com Claude{condominio ? ` no projeto ${condominio.apelido}` : ''}
+      </button>
+      {!projeto && (
+        <p className="text-xs text-amber-700 mt-1">
+          {condominio?.apelido ?? 'Este cartão'} ainda não tem projeto do Claude cadastrado: vai abrir no projeto Síndico Profissional. Cadastre em "Projetos".
+        </p>
+      )}
+      {aviso && <p className="text-xs text-neutral-500 mt-1">{aviso}</p>}
+    </div>
+  )
 }
 
 function Rascunho({ texto }: { texto: string }) {

@@ -12,6 +12,7 @@ import { COLUNAS, consumoSla, diasAtePrazo, ordenar } from '../lib/regras'
 import type { Condominio, Demanda, Status } from '../types'
 import Cartao from './Cartao'
 import Detalhe from './Detalhe'
+import Projetos from './Projetos'
 
 export default function Quadro({ email }: { email: string }) {
   const [demandas, setDemandas] = useState<Demanda[]>([])
@@ -21,6 +22,7 @@ export default function Quadro({ email }: { email: string }) {
   const [aberta, setAberta] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(true)
+  const [verProjetos, setVerProjetos] = useState(false)
 
   const carregar = useCallback(async () => {
     setErro(null)
@@ -109,6 +111,9 @@ export default function Quadro({ email }: { email: string }) {
           placeholder="Buscar por título, pessoa, apto"
           className="ml-auto hidden md:block w-72 border border-neutral-300 rounded-lg px-3 py-1.5 text-sm"
         />
+        <button onClick={() => setVerProjetos(true)} className="text-sm border border-neutral-300 rounded-lg px-3 py-1.5 hover:bg-neutral-50">
+          Projetos
+        </button>
         <button onClick={carregar} className="text-sm border border-neutral-300 rounded-lg px-3 py-1.5 hover:bg-neutral-50">
           Atualizar
         </button>
@@ -167,6 +172,14 @@ export default function Quadro({ email }: { email: string }) {
           </DndContext>
         )}
       </main>
+
+      {verProjetos && (
+        <Projetos
+          condominios={condominios}
+          onFechar={() => setVerProjetos(false)}
+          onSalvo={(c) => setCondominios((lista) => lista.map((x) => (x.id === c.id ? c : x)))}
+        />
+      )}
 
       {aberta && (
         <Detalhe
