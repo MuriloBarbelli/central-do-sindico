@@ -54,8 +54,16 @@ export function montarPrompt(d: Demanda, c?: Condominio): string {
   return linhas.join('\n')
 }
 
-/** Link que abre um chat novo dentro do projeto do condomínio, com o prompt preenchido. */
-export function linkClaude(prompt: string, projetoId: string): string {
-  // "q" preenche a mensagem (documentado). "project" abre o chat dentro do projeto (não documentado, pode mudar).
-  return `https://claude.ai/new?project=${encodeURIComponent(projetoId)}&q=${encodeURIComponent(prompt)}`
+/**
+ * Link que abre um chat novo dentro do projeto do condomínio, com o prompt preenchido.
+ * app=true usa claude://, que abre o app desktop do Claude (documentado para "q").
+ * app=false usa https://claude.ai, que abre no navegador (ou no app, no celular).
+ * "project" abre o chat dentro do projeto: funciona na web, mas não é documentado e pode mudar.
+ */
+export function linkClaude(prompt: string, projetoId: string, app = false): string {
+  const base = app ? 'claude://claude.ai/new' : 'https://claude.ai/new'
+  return `${base}?project=${encodeURIComponent(projetoId)}&q=${encodeURIComponent(prompt)}`
 }
+
+/** Celular não tem o app desktop, então lá o link do navegador é o certo. */
+export const ehCelular = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
