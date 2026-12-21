@@ -14,10 +14,38 @@ import Cartao from './Cartao'
 import Detalhe from './Detalhe'
 import Projetos from './Projetos'
 
+type Modo = 'geral' | 'whatsapp' | 'email'
+const MODOS: { id: Modo; titulo: string }[] = [
+  { id: 'geral', titulo: 'Geral' },
+  { id: 'whatsapp', titulo: 'WhatsApp' },
+  { id: 'email', titulo: 'E-mail' },
+]
+
+/** A demanda veio (também) por esse canal? Se veio pelos dois, aparece nos dois modos. */
+const temOrigem = (d: Demanda, canal: 'whatsapp' | 'email') => (d.origens ?? []).some((o) => o.tipo === canal)
+
 export default function Quadro({ email }: { email: string }) {
   const [demandas, setDemandas] = useState<Demanda[]>([])
   const [condominios, setCondominios] = useState<Condominio[]>([])
   const [filtro, setFiltro] = useState<string>('todos')
+  // Modo de trabalho: Geral mostra tudo; WhatsApp e E-mail mostram só demandas com origem naquele canal.
+  // Fica salvo no navegador para abrir no mesmo modo da última vez.
+  const [modo, setModoEstado] = useState<Modo>(() => {
+    try {
+      const salvo = localStorage.getItem('central:modo')
+      return salvo === 'whatsapp' || salvo === 'email' ? salvo : 'geral'
+    } catch {
+      return 'geral'
+    }
+  })
+  const setModo = (m: Modo) => {
+    setModoEstado(m)
+    try {
+      localStorage.setItem('central:modo', m)
+    } catch {
+      /* navegador sem armazenamento: só não lembra o modo */
+    }
+  }
   const [busca, setBusca] = useState('')
   const [aberta, setAberta] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -53,12 +81,13 @@ export default function Quadro({ email }: { email: string }) {
     const termo = busca.trim().toLowerCase()
     return demandas.filter((d) => {
       if (filtro !== 'todos' && d.condominio_id !== filtro) return false
+      if (modo !== 'geral' && !temOrigem(d, modo)) return false
       if (!termo) return true
       return [d.titulo, d.descricao, d.solicitante, d.delegado_para]
         .filter(Boolean)
         .some((t) => t!.toLowerCase().includes(termo))
     })
-  }, [demandas, filtro, busca])
+  }, [demandas, filtro, busca, modo])
 
   const abertas = visiveis.filter((d) => d.status !== 'concluido')
   const indicadores = [
@@ -73,6 +102,13 @@ export default function Quadro({ email }: { email: string }) {
     },
     { label: 'Aguardando terceiros', valor: abertas.filter((d) => d.status === 'aguardando').length },
   ]
+
+  const abertasTodas = demandas.filter((d) => d.status !== 'concluido')
+  const porModo: Record<Modo, number> = {
+    geral: abertasTodas.length,
+    whatsapp: abertasTodas.filter((d) => temOrigem(d, 'whatsapp')).length,
+    email: abertasTodas.filter((d) => temOrigem(d, 'email')).length,
+  }
 
   // Condomínios que têm demanda aparecem primeiro nos filtros.
   const contagem = useMemo(() => {
@@ -130,6 +166,20 @@ export default function Quadro({ email }: { email: string }) {
         {erro && (
           <div className="bg-red-50 border border-red-200 text-red-800 text-sm rounded-lg px-3 py-2">{erro}</div>
         )}
+
+        <section className="flex items-center gap-1 bg-white border border-neutral-200 rounded-xl p-1 w-fit">
+          {MODOS.map((m) => (
+            <button
+              key={m.id}
+              onClick={() => setModo(m.id)}
+              className={`text-sm px-4 py-1.5 rounded-lg ${
+                modo === m.id ? 'bg-neutral-900 text-white' : 'text-neutral-600 hover:bg-neutral-100'
+              }`}
+            >
+              {m.titulo} <span className={modo === m.id ? 'opacity-70' : 'text-neutral-400'}>{porModo[m.id]}</span>
+            </button>
+          ))}
+        </section>
 
         <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {indicadores.map((k) => (
