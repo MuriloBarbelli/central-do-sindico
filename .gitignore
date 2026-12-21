@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Nunca versionar segredos nem dados reais (o repositório pode ser público)
+.env.local
+.env.*.local
+*.secret
+service_role*
+*.csv
+*.xlsx
+dados/
