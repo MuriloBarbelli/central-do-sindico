@@ -199,8 +199,8 @@ function Coluna({
       ref={setNodeRef}
       className={`rounded-xl p-2 min-h-[200px] transition-colors ${isOver ? 'bg-sky-100' : 'bg-neutral-200/60'}`}
     >
-      <div className="flex items-baseline justify-between px-1 pb-2">
-        <div className="text-sm font-medium">
+      <div className="px-1 pb-2">
+        <div className="text-sm font-medium whitespace-nowrap">
           {titulo} <span className="text-neutral-400 font-normal">{total}</span>
         </div>
         <div className="text-[11px] text-neutral-500">{dica}</div>
