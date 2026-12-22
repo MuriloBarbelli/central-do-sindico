@@ -10,6 +10,9 @@ export function extrairIdProjeto(texto: string): string | null {
   return m ? m[0].toLowerCase() : null
 }
 
+/** Código único que vai no prompt para o Claude achar a conversa pela busca de chats. */
+export const codigoCentral = (d: Demanda) => `#CENTRAL-${d.id.slice(0, 8)}`
+
 const corta = (t: string | null | undefined, n: number) => (!t ? '' : t.length > n ? t.slice(0, n) + '…' : t)
 
 /** Monta o prompt que abre a conversa sobre a demanda. */
@@ -53,7 +56,7 @@ export function montarPrompt(d: Demanda, c?: Condominio, comoSeguir = ''): strin
   )
   linhas.push('')
   linhas.push(
-    'Logo na sua primeira resposta, vincule esta conversa ao cartão: use a ferramenta de chats recentes para achar o link desta conversa (claude.ai/chat/...), confirme pelo título ou pelo conteúdo que é esta mesma, e grave só o id (o código no fim do link) em central.demandas.claude_chat_id. Se não tiver certeza de qual é, não grave: me avise, que eu colo o link no painel.',
+    `Código desta demanda: ${codigoCentral(d)}. Vincule esta conversa ao cartão, mas não na primeira resposta (a conversa ainda não aparece na busca de chats). Toda vez que for atualizar o cartão, se central.demandas.claude_chat_id ainda estiver vazio para o id acima, procure nos chats pelo código ${codigoCentral(d)}, confirme que é esta conversa e grave só o id do chat (o código no fim do link claude.ai/chat/...). Se não encontrar, siga normalmente e tente de novo na próxima atualização. Nunca grave um chat de que não tenha certeza.`,
   )
   linhas.push('')
   // Última linha de propósito: o cursor fica aqui para o Murilo escrever como quer seguir.
