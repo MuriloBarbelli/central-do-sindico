@@ -11,6 +11,7 @@ import {
   horasEsperando,
 } from '../lib/regras'
 import type { Condominio, Demanda, Evento, Prioridade, Status } from '../types'
+import Juntar from './Juntar'
 import { PROJETO_PADRAO, ehCelular, extrairIdProjeto, linkChat, linkClaude, linkProjetoApp, montarPrompt } from '../lib/claude'
 
 type Edicao = Pick<Demanda, 'status' | 'prioridade' | 'prazo' | 'delegado_para' | 'proximo_passo' | 'proximo_quando' | 'proximo_como'>
@@ -20,11 +21,13 @@ export default function Detalhe({
   condominios,
   onFechar,
   onSalvo,
+  onMudou,
 }: {
   demandaId: string
   condominios: Condominio[]
   onFechar: () => void
   onSalvo: (d: Demanda) => void
+  onMudou?: () => void
 }) {
   const [d, setD] = useState<Demanda | null>(null)
   const [eventos, setEventos] = useState<Evento[]>([])
@@ -141,6 +144,8 @@ export default function Detalhe({
         </div>
 
         <BotaoClaude demanda={d} condominio={condominio} onAtualizado={(dem) => { onSalvo(dem); carregar() }} />
+
+        <Juntar demanda={d} condominios={condominios} onJuntado={() => { carregar(); onMudou?.() }} />
 
         {d.justificativa && (
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm">

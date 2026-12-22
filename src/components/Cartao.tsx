@@ -74,6 +74,10 @@ export default function Cartao({
         </div>
       )}
 
+      {d.possivel_duplicata_de && (
+        <div className="mt-2 text-xs bg-violet-50 text-violet-800 rounded px-2 py-1">Possível duplicata: abra para decidir</div>
+      )}
+
       {d.delegado_para && (
         <div className="mt-2 text-xs bg-violet-50 text-violet-800 rounded px-2 py-1">Delegado para: {d.delegado_para}</div>
       )}

@@ -14,6 +14,7 @@ import Cartao from './Cartao'
 import Detalhe from './Detalhe'
 import Projetos from './Projetos'
 import FilaRapida from './FilaRapida'
+import NovaDemanda from './NovaDemanda'
 
 type Modo = 'geral' | 'whatsapp' | 'email'
 const MODOS: { id: Modo; titulo: string }[] = [
@@ -76,6 +77,7 @@ export default function Quadro({ email }: { email: string }) {
   const [erro, setErro] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [verProjetos, setVerProjetos] = useState(false)
+  const [verNova, setVerNova] = useState(false)
   const [foco, setFoco] = useState<Foco | null>(null)
   const [vista, setVista] = useState<'quadro' | 'fila'>('quadro')
 
@@ -170,6 +172,9 @@ export default function Quadro({ email }: { email: string }) {
           placeholder="Buscar por título, pessoa, apto"
           className="ml-auto hidden md:block w-72 border border-neutral-300 rounded-lg px-3 py-1.5 text-sm"
         />
+        <button onClick={() => setVerNova(true)} className="text-sm bg-neutral-900 text-white rounded-lg px-3 py-1.5 hover:bg-neutral-700">
+          Nova demanda
+        </button>
         <button onClick={() => setVerProjetos(true)} className="text-sm border border-neutral-300 rounded-lg px-3 py-1.5 hover:bg-neutral-50">
           Projetos
         </button>
@@ -283,6 +288,18 @@ export default function Quadro({ email }: { email: string }) {
         )}
       </main>
 
+      {verNova && (
+        <NovaDemanda
+          condominios={condominios}
+          onFechar={() => setVerNova(false)}
+          onCriada={(id) => {
+            setVerNova(false)
+            carregar()
+            setAberta(id)
+          }}
+        />
+      )}
+
       {verProjetos && (
         <Projetos
           condominios={condominios}
@@ -297,6 +314,7 @@ export default function Quadro({ email }: { email: string }) {
           condominios={condominios}
           onFechar={() => setAberta(null)}
           onSalvo={(d) => setDemandas((lista) => lista.map((x) => (x.id === d.id ? d : x)))}
+          onMudou={carregar}
         />
       )}
     </div>
