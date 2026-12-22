@@ -15,15 +15,17 @@ import Detalhe from './Detalhe'
 import Projetos from './Projetos'
 import FilaRapida from './FilaRapida'
 import NovaDemanda from './NovaDemanda'
+import QuadroCelular from './QuadroCelular'
+import { useCelular } from '../lib/useCelular'
 
-type Modo = 'geral' | 'whatsapp' | 'email'
-const MODOS: { id: Modo; titulo: string }[] = [
+export type Modo = 'geral' | 'whatsapp' | 'email'
+export const MODOS: { id: Modo; titulo: string }[] = [
   { id: 'geral', titulo: 'Geral' },
   { id: 'whatsapp', titulo: 'WhatsApp' },
   { id: 'email', titulo: 'E-mail' },
 ]
 
-type Foco = 'p1' | 'hoje' | 'sla' | 'prazo' | 'aguardando'
+export type Foco = 'p1' | 'hoje' | 'sla' | 'prazo' | 'aguardando'
 const hojeISO = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD no fuso do navegador
 const FOCOS: { id: Foco; label: string; destaque?: boolean; teste: (d: Demanda) => boolean }[] = [
   { id: 'p1', label: 'Críticas (P1)', destaque: true, teste: (d) => d.status !== 'concluido' && d.prioridade === 'P1' },
@@ -80,6 +82,7 @@ export default function Quadro({ email }: { email: string }) {
   const [verNova, setVerNova] = useState(false)
   const [foco, setFoco] = useState<Foco | null>(null)
   const [vista, setVista] = useState<'quadro' | 'fila'>('quadro')
+  const celular = useCelular()
 
   const carregar = useCallback(async () => {
     setErro(null)
@@ -147,17 +150,88 @@ export default function Quadro({ email }: { email: string }) {
 
   const sensores = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
-  async function mover(e: DragEndEvent) {
-    const id = String(e.active.id)
-    const destino = e.over?.id as Status | undefined
+  async function mudarStatus(id: string, destino: Status) {
     const atual = demandas.find((d) => d.id === id)
-    if (!destino || !atual || atual.status === destino) return
+    if (!atual || atual.status === destino) return
     setDemandas((lista) => lista.map((d) => (d.id === id ? { ...d, status: destino } : d)))
     const { error } = await supabase.from('demandas').update({ status: destino }).eq('id', id)
     if (error) {
       setErro('Não consegui mover o cartão: ' + error.message)
       carregar()
     }
+  }
+
+  function mover(e: DragEndEvent) {
+    const destino = e.over?.id as Status | undefined
+    if (destino) mudarStatus(String(e.active.id), destino)
+  }
+
+  const modais = (
+    <>
+      {verNova && (
+        <NovaDemanda
+          condominios={condominios}
+          onFechar={() => setVerNova(false)}
+          onCriada={(id) => {
+            setVerNova(false)
+            carregar()
+            setAberta(id)
+          }}
+        />
+      )}
+
+      {verProjetos && (
+        <Projetos
+          condominios={condominios}
+          onFechar={() => setVerProjetos(false)}
+          onSalvo={(c) => setCondominios((lista) => lista.map((x) => (x.id === c.id ? c : x)))}
+        />
+      )}
+
+      {aberta && (
+        <Detalhe
+          demandaId={aberta}
+          condominios={condominios}
+          onFechar={() => setAberta(null)}
+          onSalvo={(d) => setDemandas((lista) => lista.map((x) => (x.id === d.id ? d : x)))}
+          onMudou={carregar}
+        />
+      )}
+    </>
+  )
+
+  // No celular: lista por prioridade ou uma coluna por vez, barra de baixo e filtros num painel.
+  if (celular) {
+    return (
+      <>
+        <QuadroCelular
+          demandas={noQuadro}
+          rapidas={visRapidas}
+          rapidasPendentes={rapidasPendentes}
+          porId={porId}
+          condominios={chips}
+          contagem={contagem}
+          indicadores={indicadores}
+          foco={foco}
+          setFoco={setFoco}
+          modo={modo}
+          setModo={setModo}
+          porModo={porModo}
+          filtro={filtro}
+          setFiltro={setFiltro}
+          busca={busca}
+          setBusca={setBusca}
+          erro={erro}
+          carregando={carregando}
+          onAbrir={(id) => setAberta(id)}
+          onNova={() => setVerNova(true)}
+          onMover={mudarStatus}
+          onAtualizar={carregar}
+          onSair={() => supabase.auth.signOut()}
+        />
+        {modais}
+      </>
+    )
   }
 
   return (
@@ -288,35 +362,7 @@ export default function Quadro({ email }: { email: string }) {
         )}
       </main>
 
-      {verNova && (
-        <NovaDemanda
-          condominios={condominios}
-          onFechar={() => setVerNova(false)}
-          onCriada={(id) => {
-            setVerNova(false)
-            carregar()
-            setAberta(id)
-          }}
-        />
-      )}
-
-      {verProjetos && (
-        <Projetos
-          condominios={condominios}
-          onFechar={() => setVerProjetos(false)}
-          onSalvo={(c) => setCondominios((lista) => lista.map((x) => (x.id === c.id ? c : x)))}
-        />
-      )}
-
-      {aberta && (
-        <Detalhe
-          demandaId={aberta}
-          condominios={condominios}
-          onFechar={() => setAberta(null)}
-          onSalvo={(d) => setDemandas((lista) => lista.map((x) => (x.id === d.id ? d : x)))}
-          onMudou={carregar}
-        />
-      )}
+      {modais}
     </div>
   )
 }

@@ -16,3 +16,11 @@ body {
     @apply w-full border border-neutral-300 rounded-lg px-2.5 py-1.5 text-sm bg-white;
   }
 }
+
+/* Esconde a barra de rolagem horizontal nas abas e no trilho de colunas do celular. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
